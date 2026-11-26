@@ -1,0 +1,6 @@
+config.toml
+dist/
+__pycache__/
+*.pyc
+*.tar
+deploy-*.log

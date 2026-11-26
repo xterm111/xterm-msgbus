@@ -1,0 +1,23 @@
+# Test fixture for the end-to-end run. Every secret here is fake, and api_base
+# points at tests/mock_telegram.py on localhost.
+
+[server]
+listen_host = "0.0.0.0"
+listen_port = 8080
+api_password = "test-password-0123456789"
+
+[outputs.telegram]
+type = "telegram"
+bot_token = "123456:FAKE-bot-token-for-tests-only"
+chat_id = "123456789"
+api_base = "http://127.0.0.1:18081"
+timeout_seconds = 10
+
+[spool]
+dir = "/var/spool/xterm-msgbus"
+
+[delivery]
+retry_delays_seconds = [2, 2, 2, 2, 2]
+
+[log]
+level = "info"

@@ -1,0 +1,161 @@
+# xterm-msgbus-k8s.yaml
+# New -- a small homelab notification service: POST a message to /notify, it
+# is spooled to disk and delivered to the configured outputs (Telegram) with
+# retries.
+#
+# LAN-only: no Cloudflare Tunnel route.
+#
+# Deployed by scripts/deploy.sh, which imports the image, creates the spool
+# directory and the xterm-msgbus-config Secret (from config.toml), and fills
+# in the config hash below. Applying this file by hand skips all of that.
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: xterm-msgbus
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: xterm-msgbus
+  namespace: xterm-msgbus
+  labels:
+    app.kubernetes.io/name: xterm-msgbus
+spec:
+  replicas: 1
+  # The hostPath spool is single-writer: never run two pods at once.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: xterm-msgbus
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: xterm-msgbus
+      annotations:
+        # The config is read once at startup, and changing a Secret does not
+        # restart pods. deploy.sh replaces the placeholder with the sha256 of
+        # config.toml, so a changed config changes the pod template and rolls
+        # the pod, while an unchanged one does nothing.
+        xterm-msgbus/config-sha256: "CONFIG_SHA256"
+    spec:
+      # Lets an in-flight delivery attempt finish on shutdown.
+      terminationGracePeriodSeconds: 30
+
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        # Applies to the Secret volume only. Kubernetes does not change
+        # ownership of hostPath volumes, so deploy.sh chowns the spool.
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+
+      containers:
+        - name: xterm-msgbus
+          # Imported straight into k3s's containerd by deploy.sh. It exists in
+          # no registry, so a pull could only fail: Never says so up front.
+          image: localhost/xterm-msgbus:0.1.0
+          imagePullPolicy: Never
+
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+
+          ports:
+            - name: http
+              containerPort: 8080
+
+          resources:
+            requests:
+              cpu: "10m"
+              memory: "32Mi"
+            limits:
+              cpu: "200m"
+              memory: "96Mi"
+
+          # /healthz checks that the spool is writable; it never calls Telegram.
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 30
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+
+          volumeMounts:
+            - name: config
+              mountPath: /etc/xterm-msgbus
+              readOnly: true
+            - name: spool
+              mountPath: /var/spool/xterm-msgbus
+
+      volumes:
+        - name: config
+          secret:
+            secretName: xterm-msgbus-config
+            defaultMode: 0440
+        # Directory, not DirectoryOrCreate: a missing spool dir should fail
+        # loudly instead of coming up root-owned and unwritable.
+        - name: spool
+          hostPath:
+            path: /mnt/data/xterm-msgbus/spool
+            type: Directory
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: xterm-msgbus
+  namespace: xterm-msgbus
+  labels:
+    app.kubernetes.io/name: xterm-msgbus
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: xterm-msgbus
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+
+---
+# No per-namespace Certificate or TLS section -- relies on ingress-nginx's
+# cluster-wide --default-ssl-certificate instead.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: xterm-msgbus
+  namespace: xterm-msgbus
+  # Optional source-IP allowlist. If you enable it, keep 127.0.0.1/32 for the
+  # client on the board itself, and adjust the LAN range to yours.
+  # annotations:
+  #   nginx.ingress.kubernetes.io/whitelist-source-range: "127.0.0.1/32,192.168.1.0/24"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: messagebus.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: xterm-msgbus
+                port:
+                  number: 8080

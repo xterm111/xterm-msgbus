@@ -1,0 +1,42 @@
+# xterm-msgbus configuration.
+#
+# Copy this file to config.toml and replace every placeholder. config.toml holds
+# secrets: keep it mode 0600 and never commit it.
+
+[server]
+# listen_host = "0.0.0.0"
+# listen_port = 8080
+
+# Required: the password clients send as "Authorization: Bearer <password>".
+# At least 16 characters. For example: openssl rand -hex 24
+# Keep the quoted value alone on its line (no trailing comment, no quotes or
+# backslashes inside): deploy.sh reads it from here.
+api_password = "CHANGE_ME"
+
+# Outputs: every enabled output receives every message. The table key is the
+# output's name (lower-case letters, digits, "_" and "-"), used in logs and in
+# the spool.
+[outputs.telegram]
+type = "telegram"
+# enabled = true
+
+# Required: the token BotFather gave you.
+bot_token = "CHANGE_ME"
+# Required: the chat to post to, as a string or an integer. Group ids are
+# negative.
+chat_id = "CHANGE_ME"
+
+# api_base = "https://api.telegram.org"
+# timeout_seconds = 10
+
+[spool]
+# dir = "/var/spool/xterm-msgbus"
+# max_pending = 1000
+# failed_retention_days = 30
+
+[delivery]
+# One initial attempt, then one retry after each delay (about 30 minutes in all).
+# retry_delays_seconds = [60, 120, 240, 480, 900]
+
+[log]
+# level = "info"    # debug, info, warning or error

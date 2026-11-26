@@ -1,0 +1,9 @@
+config.toml
+dist/
+tests/
+scripts/
+k8s/
+.git
+*.tar
+**/__pycache__
+**/*.pyc

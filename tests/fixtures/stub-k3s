@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Fake `k3s` for testing deploy.sh. Put it on PATH under the name "k3s".
+#
+# Every call appends its arguments, space-joined, as one line to $STUB_K3S_LOG
+# and exits 0. Canned behaviour:
+#   kubectl get svc ... jsonpath   prints 127.0.0.1
+#   ctr ... images ls -q           prints localhost/xterm-msgbus:$STUB_VERSION
+#   kubectl ... apply -f -         copies stdin to $STUB_K3S_LOG.apply.<n>
+set -u
+
+log="${STUB_K3S_LOG:-/dev/null}"
+printf '%s\n' "$*" >>"$log"
+
+sub="${1:-}"
+get=0 svc=0 jsonpath=0 images=0 ls=0 quiet=0 apply=0 stdin=0
+previous=""
+for arg in "$@"; do
+  case "$arg" in
+    get) get=1 ;;
+    svc | service | services | svc/* | service/*) svc=1 ;;
+    *jsonpath*) jsonpath=1 ;;
+    images | image) images=1 ;;
+    ls | list) ls=1 ;;
+    -q | --quiet) quiet=1 ;;
+    apply) apply=1 ;;
+    -f- | --filename=-) stdin=1 ;;
+    -) case "$previous" in -f | --filename) stdin=1 ;; esac ;;
+  esac
+  previous="$arg"
+done
+
+if [[ $sub == kubectl && $apply == 1 && $stdin == 1 ]]; then
+  if [[ $log == /dev/null ]]; then
+    cat >/dev/null
+  else
+    n=1
+    while [[ -e $log.apply.$n ]]; do n=$((n + 1)); done
+    cat >"$log.apply.$n"
+  fi
+elif [[ $sub == kubectl && $get == 1 && $svc == 1 && $jsonpath == 1 ]]; then
+  printf '127.0.0.1'
+elif [[ $sub == ctr && $images == 1 && $ls == 1 && $quiet == 1 ]]; then
+  printf 'localhost/xterm-msgbus:%s\n' "${STUB_VERSION:-0.1.0}"
+fi
+exit 0
