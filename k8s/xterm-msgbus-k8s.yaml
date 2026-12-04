@@ -143,7 +143,7 @@ metadata:
   name: xterm-msgbus
   namespace: xterm-msgbus
   # Optional source-IP allowlist. If you enable it, keep 127.0.0.1/32 for the
-  # client on the board itself, and adjust the LAN range to yours.
+  # client on the node itself, and adjust the LAN range to yours.
   # annotations:
   #   nginx.ingress.kubernetes.io/whitelist-source-range: "127.0.0.1/32,192.168.1.0/24"
 spec:

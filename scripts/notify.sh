@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# notify.sh -- client for xterm-msgbus, installed on the board as
+# notify.sh -- client for xterm-msgbus, installed on the node as
 # /usr/local/bin/msgbus-notify.
 #
 #   msgbus-notify [-s|--silent] SEVERITY SUBJECT [TEXT|-]

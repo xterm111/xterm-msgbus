@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# deploy.sh -- deploy or upgrade xterm-msgbus on the k3s board. Run it from the
-# bundle directory that build.sh produced (all files side by side):
+# deploy.sh -- deploy or upgrade xterm-msgbus on a k3s node (amd64 or arm64).
+# Run it from the bundle directory that build.sh produced (all files side by side):
 #
 #   sudo ./deploy.sh [--config PATH] [--restart] [--send-test]
 #
@@ -114,8 +114,13 @@ kc_generate_apply() {
 # ---- preflight -----------------------------------------------------------
 
 step "preflight"
-ARCH="$(uname -m)"
-[ "$ARCH" = "aarch64" ] || warn "uname -m is '$ARCH', not aarch64 -- the bundled image is arm64."
+MACHINE="$(uname -m)"
+case "$MACHINE" in
+  x86_64|amd64) ARCH="amd64" ;;
+  aarch64|arm64) ARCH="arm64" ;;
+  *) die "unsupported architecture '$MACHINE': only amd64 and arm64 images are built" ;;
+esac
+echo "architecture: $ARCH"
 command -v k3s >/dev/null 2>&1 || die "k3s not found in PATH"
 
 step "checksum"
@@ -124,7 +129,8 @@ sha256sum -c SHA256SUMS || die "checksum verification failed -- transfer the bun
 [ -f VERSION ] || die "VERSION not found in $SCRIPT_DIR"
 VERSION="$(cat VERSION)"
 IMAGE="localhost/$APP:$VERSION"
-TAR="$APP-$VERSION-arm64.tar"
+TAR="$APP-$VERSION-$ARCH.tar"
+[ -f "$TAR" ] || die "this bundle has no $ARCH image ($TAR) -- build one that does with ./build.sh bundle"
 
 step "config"
 [ -f "$CONFIG" ] || die "config not found: $CONFIG (copy config.example.toml to config.toml and fill it in, or use --config PATH)"
@@ -319,7 +325,7 @@ echo "DNS check:      $DNS_CHECK"
 echo "client:         $BIN_DIR/msgbus-notify (config in $CLIENT_CONF_DIR)"
 echo "test message:   $SEND_TEST_RESULT"
 echo "logs:           k3s kubectl -n $NS logs deploy/$APP"
-echo "Keep this bundle (including the image tar) on the board: pruning unused images can delete it from containerd."
+echo "Keep this bundle (including the image tarballs) on this machine: pruning unused images can delete it from containerd."
 echo
 echo "=== deploy.sh finished $(date -Iseconds) ==="
 echo "Log: $LOG"

@@ -12,7 +12,7 @@ output implemented. Stdlib-only Python 3, plain manifest, no Helm.
 | `config.example.toml` | configuration template |
 | `Containerfile`, `build.sh` | image and transfer bundle |
 | `k8s/xterm-msgbus-k8s.yaml` | Namespace, Deployment, Service, Ingress |
-| `scripts/deploy.sh` | deploy/upgrade, run on the board |
+| `scripts/deploy.sh` | deploy/upgrade, run on the k3s node |
 | `scripts/notify.sh` | client, installed as `msgbus-notify` |
 
 ## Adapt it to your setup
@@ -26,8 +26,9 @@ sed -i -e 's/example\.com/yourdomain.tld/g' -e 's#/mnt/data#/mnt/yourdisk#g' \
   k8s/xterm-msgbus-k8s.yaml scripts/deploy.sh
 ```
 
-The manifest assumes k3s on arm64 with ingress-nginx, a default TLS
-certificate covering your hostname, and local DNS pointing it at the node.
+It runs on amd64 and arm64. The manifest assumes a single-node k3s with
+ingress-nginx, a default TLS certificate covering your hostname, and local DNS
+pointing it at the node.
 
 ## 1. Create the Telegram bot
 
@@ -90,14 +91,15 @@ level = "info"                     # optional: debug, info, warning, error
 
 ## 3. Build
 
-On the build host (needs `podman`):
+On the build host (needs `podman`, either architecture, no emulation):
 
 ```bash
-./build.sh amd64     # local test image: localhost/xterm-msgbus:0.1.0-amd64
-./build.sh bundle    # arm64 image + dist/xterm-msgbus-0.1.0/
+./build.sh bundle          # amd64 + arm64 images in dist/xterm-msgbus-0.1.0/
+./build.sh bundle arm64    # one architecture only, half the size
+./build.sh amd64           # just a local test image (or arm64)
 ```
 
-The bundle holds the image tarball, the manifest, `deploy.sh`, `notify.sh`,
+The bundle holds the image tarballs, the manifest, `deploy.sh`, `notify.sh`,
 `config.example.toml`, this README, `VERSION` and `SHA256SUMS`. `build.sh
 bundle` recreates that directory from scratch, so don't keep your `config.toml`
 in it on the build host.
@@ -108,10 +110,10 @@ Unit tests: `PYTHONPATH=app python3 -m unittest discover -s tests -v`
 ## 4. Transfer and deploy
 
 ```bash
-scp -r dist/xterm-msgbus-0.1.0 <board>:~/
+scp -r dist/xterm-msgbus-0.1.0 <node>:~/
 ```
 
-On the board:
+On the node (`deploy.sh` picks the right image for it):
 
 ```bash
 cd ~/xterm-msgbus-0.1.0
@@ -143,7 +145,7 @@ sudo DRY_RUN=1 ./deploy.sh
 Put `DRY_RUN=1` **after** `sudo`; in front of it, `sudo` normally drops the
 variable and you get a real deploy.
 
-The client setup on the board:
+The client setup on the node:
 
 - `/usr/local/bin/msgbus-notify`
 - `/etc/msgbus-notify/notify.conf` and `password` (root, mode 0600), so only
@@ -159,7 +161,7 @@ script.
 
 1. Bump `__version__` in `app/xterm_msgbus/__init__.py` **and** the `image:` tag
    in `k8s/xterm-msgbus-k8s.yaml` (`build.sh` fails if they differ).
-2. `./build.sh bundle`, then copy the new directory to the board.
+2. `./build.sh bundle`, then copy the new directory to the node.
 3. In the new directory, copy the old config over and deploy:
 
    ```bash
@@ -175,7 +177,7 @@ script.
 
 If you rebuild without changing the version, deploy with `--restart`.
 
-**Keep the current bundle on the board.** Pruning unused images (for example
+**Keep the current bundle on the node.** Pruning unused images (for example
 `crictl rmi --prune`) can remove this one, which cannot be pulled again;
 re-running `deploy.sh` re-imports it from the tarball.
 
@@ -185,8 +187,8 @@ re-running `deploy.sh` re-imports it from the tarball.
 |---|---|
 | Pods in the cluster | `http://xterm-msgbus.xterm-msgbus.svc.cluster.local:8080/notify` |
 | LAN | `https://messagebus.example.com/notify` |
-| The board itself | same URL with `NOTIFY_RESOLVE=127.0.0.1` (curl `--resolve`; works because ingress-nginx is on hostNetwork, and keeps SNI valid) |
-| Tailscale | split DNS for `example.com` to your local DNS server plus a subnet route, or `curl --resolve messagebus.example.com:443:<board 100.x address>` |
+| The node itself | same URL with `NOTIFY_RESOLVE=127.0.0.1` (curl `--resolve`; works because ingress-nginx is on hostNetwork, and keeps SNI valid) |
+| Tailscale | split DNS for `example.com` to your local DNS server plus a subnet route, or `curl --resolve messagebus.example.com:443:<node 100.x address>` |
 
 There is no Cloudflare Tunnel route. The LAN URL assumes your wildcard
 certificate covers `*.example.com` and that your local DNS resolves the name;
