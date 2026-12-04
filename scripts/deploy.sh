@@ -237,7 +237,7 @@ echo
 DNS_CHECK="ok"
 if ! run getent hosts "$HOST"; then
   DNS_CHECK="FAILED"
-  warn "$HOST does not resolve on this host. Add a Pi-hole Local DNS record for it, or the wildcard address=/example.com/<node-ip>."
+  warn "$HOST does not resolve on this host. Add a record for it in your local DNS, pointing at this node."
 fi
 if [ "$DRY_RUN" = "1" ]; then
   INGRESS_CHECK="skipped (dry run)"

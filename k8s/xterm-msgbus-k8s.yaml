@@ -3,7 +3,7 @@
 # is spooled to disk and delivered to the configured outputs (Telegram) with
 # retries.
 #
-# LAN-only: no Cloudflare Tunnel route.
+# Meant for your local network only: do not expose it to the internet.
 #
 # Deployed by scripts/deploy.sh, which imports the image, creates the spool
 # directory and the xterm-msgbus-config Secret (from config.toml), and fills
